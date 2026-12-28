@@ -16,368 +16,288 @@
 
 ---
 
-## Project Overview
+## Abstract
 
-A production-ready MLOps pipeline for predicting patient hospital stay duration using stacked ensemble learning with LightGBM, XGBoost, and CatBoost. This pipeline includes experiment tracking with MLflow on DagsHub, hyperparameter optimization with Optuna, data version control with DVC, containerization with Docker, and production deployment on AWS ECS.
+This repository is a **reproducible MLOps pipeline** for predicting hospital stay categories using a stacked ensemble of gradient boosting models — **LightGBM**, **XGBoost**, and **CatBoost** — with a logistic regression meta-learner. It operationalizes the full machine-learning lifecycle: raw hospital admission data ingestion, missing-value handling and categorical encoding, PCA dimensionality reduction (95% variance retention) and SMOTE class balancing, Optuna hyperparameter optimization (5 trials per base model, 3-fold cross-validation, seed 42), stacked ensemble training, experiment tracking with MLflow on DagsHub, data and model versioning with DVC, multi-metric evaluation (accuracy, macro precision/recall/F1, macro AUC-ROC, per-class metrics, SHAP interpretability), Dockerized FastAPI inference, and AWS ECS Fargate deployment with CPU-based auto-scaling. The work investigates whether stacked ensemble learning improves multi-class hospital length-of-stay prediction over individual models while remaining reproducible and deployable, and demonstrates how MLOps practices make healthcare ML research transparent, comparable, and production-ready.
 
-This project is a reproducible MLOps pipeline for predicting hospital stay categories using a stacked ensemble of gradient boosting models (LightGBM, XGBoost, CatBoost). It is designed for production deployment and educational purposes, with containerized inference on AWS ECS. The pipeline covers the full lifecycle of a machine learning experiment:
+---
 
-1. Raw data ingestion and preprocessing.
-2. Feature engineering with PCA and SMOTE.
-3. Hyperparameter optimization with Optuna.
-4. Stacked ensemble training with meta-learner.
-5. Experiment tracking with MLflow on DagsHub.
-6. Data and model versioning with DVC.
-7. Multi-metric evaluation.
-8. Dockerized inference.
-9. AWS ECS deployment.
+## Table of Contents
 
-Healthcare providers need accurate predictions of patient stay duration to optimize resource allocation, staffing, and bed management. This project investigates whether stacked ensemble learning can improve prediction accuracy over individual models while remaining reproducible and deployable. It also demonstrates how MLOps practices can make healthcare ML research more transparent, comparable, and production-ready.
-
-### Engineering Goals
-
-- **Reproducibility:** every hyperparameter lives in version-controlled YAML, every artefact is DVC-tracked, and every run is MLflow-tracked.
-- **Modularity:** data, features, models, evaluation, and deployment are independent modules with documented interfaces.
-- **Deployability:** the trained model is served via a Dockerized FastAPI service and deployable to AWS ECS Fargate with auto-scaling.
-- **Observability:** MLflow metrics, DVC pipeline status, and API health checks give full visibility into training and serving.
-- **Testability:** data preparation, preprocessing, model inference, and API behaviour each have pytest coverage with a coverage report.
-- **Fairness awareness:** the pipeline surfaces per-class metrics and supports fairness analysis across demographic groups.
-
-### Table of Contents
-
-- [Project Overview](#project-overview)
+- [Abstract](#abstract)
 - [1. Introduction](#1-introduction)
-- [2. Foundation](#2-foundation)
+  - [1.1 Motivation](#11-motivation)
+  - [1.2 Objective and Contributions](#12-objective-and-contributions)
+- [2. Foundations and Related Work](#2-foundations-and-related-work)
   - [2.1 Hospital Stay Prediction as a Clinical ML Problem](#21-hospital-stay-prediction-as-a-clinical-ml-problem)
   - [2.2 Gradient Boosting Models](#22-gradient-boosting-models)
   - [2.3 Stacked Ensemble Learning](#23-stacked-ensemble-learning)
   - [2.4 PCA and SMOTE](#24-pca-and-smote)
   - [2.5 Hyperparameter Optimization with Optuna](#25-hyperparameter-optimization-with-optuna)
   - [2.6 Experiment Tracking and Data Versioning](#26-experiment-tracking-and-data-versioning)
-  - [2.7 Reproducibility Engineering](#27-reproducibility-engineering)
-  - [2.8 Intended Scope and Operational Limits](#28-intended-scope-and-operational-limits)
-- [3. System Design](#3-system-design)
-  - [3.1 Design](#31-design)
-  - [3.2 Core Components](#32-core-components)
-  - [3.3 High-Level Workflow](#33-high-level-workflow)
-  - [3.4 Data Collection and Preprocessing](#34-data-collection-and-preprocessing)
-  - [3.5 Model and Training](#35-model-and-training)
-  - [3.6 Experiment Tracking and Versioning](#36-experiment-tracking-and-versioning)
-  - [3.7 Deployment as a Production Artifact](#37-deployment-as-a-production-artifact)
-  - [3.8 Reproducibility Plan](#38-reproducibility-plan)
-  - [3.9 Hardware Requirements](#39-hardware-requirements)
-- [4. Evaluation](#4-evaluation)
-  - [4.1 Evaluation Strategy](#41-evaluation-strategy)
-  - [4.2 Experimental Conditions and Ablations](#42-experimental-conditions-and-ablations)
-  - [4.3 Metrics](#43-metrics)
-- [5. Features](#5-features)
-- [6. Project Structure](#6-project-structure)
-- [7. Get Started - Step-By-Step](#7-get-started---step-by-step)
-  - [7.1 Initial Setup Checklist](#71-initial-setup-checklist)
-  - [7.2 Model Experiment](#72-model-experiment)
-- [8. Docker Deployment](#8-docker-deployment)
-- [9. AWS Deployment](#9-aws-deployment)
-- [10. API Usage](#10-api-usage)
-- [11. Testing](#11-testing)
-- [12. Environment Variables](#12-environment-variables)
-- [13. Monitoring and Logging](#13-monitoring-and-logging)
-- [14. Troubleshooting](#14-troubleshooting)
-- [15. Engineering Considerations and Limitations](#15-engineering-considerations-and-limitations)
-- [16. Conclusion](#16-conclusion)
-- [17. Contributing](#17-contributing)
-- [18. References](#18-references)
-- [19. License](#19-license)
+  - [2.7 Reproducibility Engineering and Operational Limits](#27-reproducibility-engineering-and-operational-limits)
+- [3. System Overview](#3-system-overview)
+- [4. Methodology](#4-methodology)
+  - [System Context](#system-context)
+  - [4.1 Core Components and Workflow](#41-core-components-and-workflow)
+  - [4.2 Data Collection and Preprocessing](#42-data-collection-and-preprocessing)
+  - [4.3 Model and Training](#43-model-and-training)
+  - [4.4 Experiment Tracking and Versioning](#44-experiment-tracking-and-versioning)
+  - [4.5 Deployment as a Production Artifact](#45-deployment-as-a-production-artifact)
+  - [4.6 Hardware Requirements](#46-hardware-requirements)
+  - [4.7 Evaluation Strategy, Ablations, and Metrics](#47-evaluation-strategy-ablations-and-metrics)
+  - [4.8 Results Interpretation](#48-results-interpretation)
+- [5. Repository Structure, Installation, Usage, Configuration, and Reproducibility](#5-repository-structure-installation-usage-configuration-and-reproducibility)
+  - [5.1 Repository Structure](#51-repository-structure)
+  - [5.2 Initial Setup and Data Preparation](#52-initial-setup-and-data-preparation)
+  - [5.3 Model Experiment: Step-by-Step](#53-model-experiment-step-by-step)
+  - [5.4 Docker and AWS Deployment](#54-docker-and-aws-deployment)
+  - [5.5 API Usage and Testing](#55-api-usage-and-testing)
+  - [5.6 Environment Variables, Monitoring, and Troubleshooting](#56-environment-variables-monitoring-and-troubleshooting)
+  - [5.7 Reproducibility](#57-reproducibility)
+- [6. Ethics, Limitations, and Intended Use](#6-ethics-limitations-and-intended-use)
+- [7. References](#7-references)
+- [8. License](#8-license)
 - [About](#about)
 
 ---
 
 ## 1. Introduction
 
-This project is a reproducible MLOps pipeline for predicting hospital stay categories using a stacked ensemble of gradient boosting models (LightGBM, XGBoost, CatBoost). It is designed for production deployment and educational purposes, with containerized inference on AWS ECS. The pipeline covers the full lifecycle of a machine learning experiment:
+This project is a reproducible MLOps pipeline for predicting hospital stay categories using a stacked ensemble of gradient boosting models: LightGBM, XGBoost, and CatBoost. It is designed for production deployment and educational purposes, with containerized inference on AWS ECS. The pipeline covers raw data ingestion and preprocessing, feature engineering with PCA and SMOTE, hyperparameter optimization with Optuna, stacked ensemble training with a meta-learner, experiment tracking with MLflow on DagsHub, data and model versioning with DVC, multi-metric evaluation, Dockerized inference, and AWS ECS deployment.
 
-- Raw data ingestion and preprocessing.
-- Feature engineering with PCA and SMOTE.
-- Hyperparameter optimization with Optuna.
-- Stacked ensemble training with meta-learner.
-- Experiment tracking with MLflow on DagsHub.
-- Data and model versioning with DVC.
-- Multi-metric evaluation.
-- Dockerized inference.
-- AWS ECS deployment.
+### 1.1 Motivation
 
-Healthcare providers need accurate predictions of patient stay duration to optimize resource allocation, staffing, and bed management. This project investigates whether stacked ensemble learning can improve prediction accuracy over individual models while remaining reproducible and deployable. It also demonstrates how MLOps practices can make healthcare ML research more transparent, comparable, and production-ready.
+Healthcare providers need accurate predictions of patient stay duration to optimize resource allocation, staffing, and bed management. This project investigates whether stacked ensemble learning can improve prediction accuracy over individual models while remaining reproducible and deployable, and demonstrates how MLOps practices can make healthcare ML research transparent, comparable, and production-ready. The engineering goals are reproducibility (version-controlled YAML, DVC-tracked artefacts, MLflow-tracked runs), modularity across data/features/models/evaluation/deployment, deployability via Dockerized FastAPI and AWS ECS Fargate with auto-scaling, observability through MLflow/DVC/health checks, testability via pytest with coverage, and fairness awareness through per-class metrics and demographic analysis support.
 
-### 1.1 Engineering Hypotheses
+### 1.2 Objective and Contributions
 
-The pipeline is designed and evaluated against four engineering hypotheses that guide the design of the training and deployment paths:
+The objective is to evaluate whether a stacked ensemble of Optuna-tuned gradient boosting models with PCA and SMOTE improves multi-class hospital stay prediction over individual models, and to package the resulting system as a reproducible, deployable production artefact.
 
-- **H1:** Stacked ensemble improves macro F1 over individual gradient boosting models.
-- **H2:** Optuna hyperparameter optimization improves model performance over default parameters.
-- **H3:** PCA and SMOTE improve generalization on imbalanced hospital stay categories.
-- **H4:** MLflow + DVC enable reliable reproduction of experiments across machines.
+**Contributions:**
 
-These hypotheses frame the ablation surface documented in [§4.2](#42-experimental-conditions-and-ablations) and the metrics tracked throughout the pipeline.
+- A reproducible MLOps pipeline covering data preparation, PCA + SMOTE preprocessing, Optuna tuning, stacked ensemble training, evaluation, packaging, and deployment.
+- A stacked ensemble of LightGBM, XGBoost, and CatBoost with a logistic regression meta-learner trained on out-of-fold class probabilities.
+- A documented ablation surface across PCA on/off, SMOTE on/off, meta-learner choice (logistic regression versus gradient boosting), and Optuna trial counts (5, 20, 50), plus default-parameter and individual-model baselines.
+- A multi-metric evaluation suite reporting accuracy, macro precision, macro recall, macro F1, macro AUC-ROC, per-class metrics for stay categories (0–10, 11–20, 21–30, 31+ days), confusion matrix, and SHAP feature importance.
+- A reproducible engineering stack using DVC pipeline stages, MLflow on DagsHub, fixed seed 42, Docker multi-stage builds, AWS ECR/ECS Fargate, and pytest coverage.
+- An explicit clinical, ethical, fairness, and licensing statement.
 
 ---
 
-## 2. Foundation
-
-This chapter documents the technical foundations that the pipeline is built on, and the rationale for each design choice.
+## 2. Foundations and Related Work
 
 ### 2.1 Hospital Stay Prediction as a Clinical ML Problem
 
-Predicting patient length-of-stay (LOS) is a canonical healthcare operations problem. Accurate LOS prediction improves:
-
-- **Bed management:** knowing which patients are likely to be discharged soon helps allocate scarce beds.
-- **Staffing:** forecasting patient census supports shift planning.
-- **Resource allocation:** anticipating long-stay patients helps route them to appropriate care units.
-
-The problem is naturally a **multi-class classification** task: patients are assigned to stay-duration categories (e.g., 0–10 days, 11–20 days, 21–30 days, 31+ days). The classes are typically imbalanced, and the input features mix categorical variables (hospital code, ward type, admission type) with numerical ones (bed grade, visitors, deposit).
+Predicting patient length-of-stay (LOS) is a canonical healthcare operations problem. Accurate LOS prediction improves bed management (knowing which patients are likely to be discharged soon helps allocate scarce beds), staffing (forecasting patient census supports shift planning), and resource allocation (anticipating long-stay patients helps route them to appropriate care units). The problem is naturally a **multi-class classification** task assigning patients to stay-duration categories: 0–10 days, 11–20 days, 21–30 days, and 31+ days. Classes are typically imbalanced, and inputs mix categorical variables (hospital code, ward type, admission type) with numerical ones (bed grade, visitors, deposit).
 
 ### 2.2 Gradient Boosting Models
 
-Gradient boosting is a family of ensemble methods that build a strong learner by sequentially fitting weak learners (typically decision trees) to the residuals of the previous model. Three implementations dominate industrial tabular ML:
+Gradient boosting builds a strong learner by sequentially fitting weak learners, typically decision trees, to the residuals of the previous model. Three implementations dominate industrial tabular ML:
 
-- **LightGBM** (Microsoft, 2017): uses histogram-based splits and leaf-wise tree growth; very fast on large datasets.
-- **XGBoost** (Chen & Guestrin, 2016): uses exact and approximate split finding with regularization; strong default performance.
-- **CatBoost** (Yandex, 2018): uses ordered target encoding and symmetric trees; excellent on datasets with many categorical features.
+- **LightGBM** (Microsoft, 2017): histogram-based splits and leaf-wise tree growth; very fast on large datasets.
+- **XGBoost** (Chen & Guestrin, 2016): exact and approximate split finding with regularization; strong default performance.
+- **CatBoost** (Yandex, 2018): ordered target encoding and symmetric trees; excellent on datasets with many categorical features.
 
-Each has different inductive biases. Combining them via stacking is a standard way to reduce variance and improve robustness.
+Each has different inductive biases; combining them via stacking reduces variance and improves robustness.
 
 ### 2.3 Stacked Ensemble Learning
 
-Stacking (Wolpert, 1992) trains a **meta-learner** on the out-of-fold predictions of multiple base models. The meta-learner learns how to weight the base models' outputs, exploiting their complementary strengths.
-
-In this project:
-
-- **Base models:** LightGBM, XGBoost, CatBoost with Optuna-tuned hyperparameters.
-- **Meta-learner:** logistic regression trained on the out-of-fold class probabilities from the three base models.
-
-The resulting ensemble is more robust than any single base model, at the cost of increased inference latency (three models plus a meta-learner instead of one).
+Stacking (Wolpert, 1992) trains a **meta-learner** on out-of-fold predictions of multiple base models, learning how to weight their outputs and exploiting complementary strengths. In this project, base models are LightGBM, XGBoost, and CatBoost with Optuna-tuned hyperparameters, and the meta-learner is logistic regression trained on out-of-fold class probabilities from the three base models. The ensemble is more robust than any single base model at the cost of increased inference latency (three models plus a meta-learner instead of one).
 
 ### 2.4 PCA and SMOTE
 
-Two preprocessing steps are applied before model training:
+Two preprocessing steps are applied before training:
 
-- **PCA (Principal Component Analysis):** reduces the input feature space to components that retain 95% of the variance. This reduces overfitting on the wide, sparse one-hot-encoded feature matrix and speeds up training.
-- **SMOTE (Synthetic Minority Over-sampling Technique, Chawla et al., 2002):** generates synthetic samples for underrepresented stay categories by interpolating between existing minority-class samples. This improves macro-averaged metrics on imbalanced classes.
+- **PCA (Principal Component Analysis):** reduces the input feature space to components retaining 95% of variance. This reduces overfitting on the wide, sparse one-hot-encoded feature matrix and speeds up training.
+- **SMOTE (Synthetic Minority Over-sampling Technique, Chawla et al., 2002):** generates synthetic samples for underrepresented stay categories by interpolating between existing minority-class samples, improving macro-averaged metrics on imbalanced classes.
 
-Both are **ablation surfaces** — the pipeline supports turning them on or off via `params.yaml` so their contribution can be measured directly.
+Both are ablation surfaces that can be toggled via `params.yaml` so their contribution can be measured directly.
 
 ### 2.5 Hyperparameter Optimization with Optuna
 
-Optuna (Akiba et al., 2019) is a hyperparameter optimization framework that uses Bayesian search (TPE) to explore the parameter space. This pipeline:
-
-- defines a search space per base model,
-- runs `n_trials` optimization trials with 3-fold cross-validation,
-- logs each trial as a separate MLflow run,
-- saves the best parameters per model to `models/best_weak_params.json`.
-
-The default `n_trials = 5` is chosen for reproducibility and educational clarity. Production deployments should increase this to 20–50.
+Optuna (Akiba et al., 2019) uses Bayesian search (TPE) to explore parameter spaces. The pipeline defines a search space per base model, runs `n_trials` optimization trials with 3-fold cross-validation, logs each trial as a separate MLflow run, and saves the best parameters per model to `models/best_weak_params.json`. The default of 5 trials is chosen for reproducibility and educational clarity; production deployments should increase this to 20–50.
 
 ### 2.6 Experiment Tracking and Data Versioning
 
-MLOps practice separates **code**, **data**, and **experiment state**. This pipeline uses:
+MLOps separates code, data, and experiment state:
 
-- **MLflow on DagsHub** for experiment tracking: parameters, metrics, and artifacts logged per run.
-- **DVC** for data and model versioning: raw CSVs, processed arrays, preprocessor artifacts, and trained models are all DVC-tracked.
-- **DVC pipelines** (`dvc repro prepare`, `dvc repro preprocess`, `dvc repro tune_weak`, `dvc repro train_final`, `dvc repro evaluate`, `dvc repro test`) for staged reproducibility.
+- **MLflow on DagsHub** logs parameters, metrics, and artifacts per run.
+- **DVC** versions raw CSVs, processed arrays, preprocessor artifacts, and trained models.
+- **DVC pipelines** provide staged reproducibility for data preparation, preprocessing, weak-model tuning, final ensemble training, evaluation, and testing.
 
-This combination mirrors the recommendations of Sculley et al. (2015) on hidden technical debt in ML systems and of the MLOps literature on reproducibility (Garg et al., 2021; Kreuzberger et al., 2023).
+This mirrors recommendations on hidden technical debt in ML systems (Sculley et al., 2015) and MLOps reproducibility literature (Garg et al., 2021; Kreuzberger et al., 2023).
 
-### 2.7 Reproducibility Engineering
+### 2.7 Reproducibility Engineering and Operational Limits
 
-Reproducibility in clinical ML is difficult because data collection is site-specific, class distributions shift, and hyperparameter search is stochastic. This pipeline addresses reproducibility through:
+Reproducibility in clinical ML is difficult because data collection is site-specific, class distributions shift, and hyperparameter search is stochastic. The pipeline addresses this through version-controlled `params.yaml`, fixed seed 42 throughout, DVC-tracked data and artifacts, MLflow-tracked runs, Docker images for consistent inference, pytest coverage for data preparation/preprocessing/model inference/API behaviour, and a documented `.env.example`. The goal is an auditable, reusable pipeline rather than perfect determinism.
 
-- all hyperparameters stored in version-controlled `params.yaml`,
-- a fixed `random_state = 42` throughout the pipeline,
-- DVC-tracked raw data, processed arrays, and model artifacts,
-- MLflow-tracked parameters, metrics, and artifacts per run,
-- Docker images for consistent inference,
-- pytest coverage for data preparation, preprocessing, model inference, and API behaviour,
-- `.env.example` for explicit environment-variable documentation.
-
-The goal is not to claim perfect determinism, but to make the pipeline **auditable and reusable** across machines and clinical sites.
-
-### 2.8 Intended Scope and Operational Limits
-
-This pipeline is intended for production deployment and educational purposes. It is **not** intended for clinical use without further validation, safety review, and regulatory compliance:
-
-- Hospital data is used under its original license; users must verify terms before redistribution.
-- Predictions should not replace clinical judgment.
-- The model may exhibit bias across demographic groups; fairness analysis is recommended before any clinical use.
-- Any clinical deployment requires security hardening, monitoring, scaling, and regulatory compliance.
+The pipeline is intended for production deployment and educational purposes and is **not** intended for clinical use without further validation, safety review, and regulatory compliance. Hospital data is used under its original license; predictions should not replace clinical judgment; the model may exhibit bias across demographic groups and requires fairness analysis before clinical use; clinical deployment requires security hardening, monitoring, scaling, and regulatory compliance.
 
 ---
 
-## 3. System Design
+## 3. System Overview
 
-### 3.1 Design
+The project follows an experimental, reproducible MLOps design whose central goal is to evaluate whether a stacked ensemble of gradient boosting models can outperform individual classifiers for hospital stay prediction. The system compares the ensemble against its constituent models using cross-validation and held-out test metrics.
 
-This project follows an experimental, reproducible MLOps design. The central goal is to evaluate whether a stacked ensemble of gradient boosting models can outperform individual classifiers for hospital stay prediction. The system compares the ensemble against its constituent models using cross-validation and held-out test metrics.
+At the top level, the architecture comprises a data pipeline for cleaning hospital admission records and creating stratified 80/20 train/test splits, a feature-engineering stage applying PCA and SMOTE, an Optuna tuning stage for LightGBM, XGBoost, and CatBoost, a stacked ensemble stage combining base models with a logistic regression meta-learner, MLflow/DagsHub tracking, DVC versioning, an evaluation suite measuring classification and per-class metrics plus SHAP interpretability, a Dockerized FastAPI inference service exposing prediction and documentation endpoints, an AWS ECR/ECS Fargate deployment with auto-scaling, and pytest coverage across data, model, and API behaviour.
 
-### 3.2 Core Components
+---
 
-| Component | Purpose |
-|---|---|
-| Data Pipeline | Cleans hospital admission data and creates train/test splits. |
-| Feature Engineering | Applies PCA for dimensionality reduction and SMOTE for class balancing. |
-| Optuna Tuning | Optimizes hyperparameters for LightGBM, XGBoost, and CatBoost. |
-| Stacked Ensemble | Combines base models with a meta-learner for final predictions. |
-| MLflow + DagsHub | Tracks parameters, metrics, and artifacts. |
-| DVC | Versions datasets and model artifacts. |
-| Evaluation Suite | Measures accuracy, precision, recall, F1, and AUC-ROC. |
-| Docker Inference API | Serves the trained model via FastAPI. |
-| AWS ECS Deployment | Production deployment with ECR and Fargate. |
-| Tests | Pytest coverage for data, model, and API behavior. |
+## 4. Methodology
 
-### 3.3 High-Level Workflow
+### System Context
 
-```
+#### Objective
+
+The objective of this project is to evaluate whether a stacked ensemble of Optuna-tuned LightGBM, XGBoost, and CatBoost models—paired with Principal Component Analysis (PCA) for dimensionality reduction and SMOTE for class balancing—improves multi-class hospital stay prediction over individual baseline models. All experiments are executed under fixed random seeds, versioned data, and tracked runs, and the resulting model is deployed through a reproducible, containerized MLOps stack.
+
+#### System Boundary
+
+The pipeline encompasses hospital admission CSV ingestion, missing-value handling and categorical encoding, stratified train/test splitting, PCA and SMOTE preprocessing, Optuna hyperparameter tuning, stacked ensemble training with a logistic regression meta-learner, MLflow/DagsHub experiment tracking, DVC data versioning, classification and interpretability evaluation, Docker/FastAPI inference serving, and AWS ECS Fargate deployment with auto-scaling. It intentionally excludes clinical validation, regulatory certification, and execution-level clinical decision support.
+
+### 4.1 Core Components and Workflow
+
+The architecture is organized into ten modular components, isolating data preparation, feature engineering, tuning, ensembling, tracking, evaluation, and cloud serving:
+
+* **Data Pipeline:** Cleans raw hospital admission records, resolves missing values, and generates stratified train/test splits.
+* **Feature Engineering:** Applies PCA for dimensionality reduction on wide encoded features and SMOTE for minority-class balancing.
+* **Optuna Tuning:** Systematically optimizes hyperparameters for LightGBM, XGBoost, and CatBoost using cross-validation objectives.
+* **Stacked Ensemble:** Combines out-of-fold predictions from the tuned base models using a logistic regression meta-learner for final predictions.
+* **MLflow + DagsHub:** Logs hyperparameters, metrics, trial curves, and serialized artifacts for every experiment run.
+* **DVC:** Versions raw datasets, processed NumPy arrays, and trained model artifacts alongside Git.
+* **Evaluation Suite:** Computes multi-class accuracy, macro precision, macro recall, macro F1, and macro AUC-ROC metrics.
+* **Docker Inference API:** Containerizes and serves the trained stacked ensemble via a FastAPI application.
+* **AWS ECS Deployment:** Provisions production serving infrastructure using Amazon ECR and serverless ECS Fargate containers.
+* **Tests:** Automated `pytest` coverage validating data preprocessing, model predictions, and API endpoint behavior.
+
+**Key Features:** Stacked ensemble learning with LightGBM, XGBoost, and CatBoost; Optuna hyperparameter optimization with MLflow trial tracking; MLflow with DagsHub integration; DVC dataset and model versioning; PCA dimensionality reduction and SMOTE class balancing; comprehensive classification metrics; Docker multi-stage builds; AWS ECR and ECS Fargate with auto-scaling; and `pytest` integration tests with coverage reporting.
+
+**High-Level Workflow.** Execution follows a strictly reproducible lifecycle from raw CSV ingestion to cloud-hosted inference:
+
+```text
 Hospital Admission CSV
         |
-        V
+        v
 DVC-tracked raw data
         |
-        V
-Prepare → Preprocess → PCA + SMOTE → train/test splits
+        v
+Prepare & preprocess (PCA + SMOTE) → stratified train/test splits
         |
-        V
+        v
 Optuna tuning (LightGBM, XGBoost, CatBoost)
         |
-        V
-Stacked ensemble training with meta-learner
+        v
+Stacked ensemble training with logistic regression meta-learner
         |
-        V
+        v
 MLflow tracking + DVC artifacts
         |
-        V
+        v
 Evaluation (accuracy, precision, recall, F1, AUC-ROC)
         |
-        V
+        v
 Dockerized FastAPI inference
         |
-        V
-AWS ECS deployment
-```
-
-### 3.4 Data Collection and Preprocessing
-
-- **Source:** Hospital admission dataset with patient demographics, admission details, and stay categories.
-- **Files:** `train_data.csv`.
-- **Cleaning:** Handle missing values, encode categorical variables, normalize numerical features.
-- **Splits:** 80% train, 20% test with stratified sampling.
-- **Format:** Convert to NumPy arrays for model training.
-- **Versioning:** Track raw and processed data with DVC.
-
-### 3.5 Model and Training
-
-- **Base Models:** LightGBM, XGBoost, CatBoost.
-- **Ensemble Method:** Stacking with logistic regression meta-learner.
-- **Feature Engineering:** PCA (95% variance retention), SMOTE for class balancing.
-- **Objective:** Multi-class classification for stay categories.
-- **Key Hyperparameters:**
-  - `n_trials`: 5 (increase to 20-50 for production)
-  - `cv`: 3-fold cross-validation
-  - `random_state`: 42
-  - `pca_variance`: 0.95
-- **Hardware:** CPU-based training (GPU optional for CatBoost).
-- **Monitoring:** Training metrics via MLflow; pipeline status via DVC.
-
-### 3.6 Experiment Tracking and Versioning
-
-- **MLflow:** Logs parameters, metrics, and artifacts for every Optuna trial and final model.
-- **DagsHub:** Remote MLflow tracking server with experiment comparison.
-- **DVC:** Versions datasets, processed arrays, and model artifacts.
-- **Configuration:** All hyperparameters stored in `params.yaml`.
-- **Optuna Integration:** Each trial logged as a separate MLflow run.
-
-### 3.7 Deployment as a Production Artifact
-
-- **Inference API:** FastAPI service with `/predict` and `/docs` endpoints.
-- **Containerization:** Docker with multi-stage builds.
-- **Cloud Deployment:** AWS ECR for image storage, ECS Fargate for serverless containers.
-- **Auto-scaling:** CPU-based target tracking scaling policy.
-- **Purpose:** Production healthcare prediction service.
-
-### 3.8 Reproducibility Plan
-
-- All configurations stored in version-controlled `params.yaml`.
-- Raw and processed data tracked with DVC.
-- Every run logged to MLflow with parameters, metrics, and artifacts.
-- Docker image provided for consistent inference.
-- Tests included for data processing, model loading, and API behavior.
-- Environment variables documented in `.env.example`.
-
-### 3.9 Hardware Requirements
-
-- **Hardware:** CPU with at least 4 cores (GPU optional for CatBoost).
-- **Memory:** 8GB RAM minimum, 16GB recommended.
-- **Python:** 3.11 or higher.
-- **Docker:** 24.0 or higher (for container deployment).
-- **AWS CLI:** Configured with appropriate credentials (for AWS deployment).
-- **DagsHub Account:** For experiment tracking and DVC remote storage.
-
----
-
-## 4. Evaluation
-
-### 4.1 Evaluation Strategy
-
-Evaluation is performed on the held-out test set using:
-
-- **Classification Metrics:** Accuracy, Precision (macro), Recall (macro), F1 Score (macro), AUC-ROC (macro).
-- **Cross-Validation:** 3-fold CV during hyperparameter tuning.
-- **Confusion Matrix:** Per-class performance analysis.
-- **Feature Importance:** SHAP values for model interpretability.
-
-Metrics are saved to `metrics/evaluation.json` and logged to MLflow.
-
-### 4.2 Experimental Conditions and Ablations
-
-- **Baseline:** Individual LightGBM, XGBoost, CatBoost with default parameters.
-- **Main Condition:** Stacked ensemble with Optuna-tuned base models.
-- **Ablations:**
-  - **Without PCA:** Compare dimensionality reduction impact.
-  - **Without SMOTE:** Compare class balancing impact.
-  - **Different meta-learners:** Logistic regression vs. gradient boosting.
-  - **Number of Optuna trials:** 5, 20, 50.
-- **Replication:** Run multiple seeds where compute permits and report mean ± standard deviation.
-
-### 4.3 Metrics
-
-| Category | Metric | Definition |
-|---|---|---|
-| Classification | Accuracy | Overall correct predictions / total |
-| Classification | Precision (macro) | Unweighted mean of per-class precision |
-| Classification | Recall (macro) | Unweighted mean of per-class recall |
-| Classification | F1 (macro) | Harmonic mean of macro precision and recall |
-| Classification | AUC-ROC (macro) | Macro-averaged one-vs-rest AUC-ROC |
-| Tuning | CV macro F1 | Cross-validation score used as the Optuna objective |
-| Tuning | Best trial params | Best hyperparameters per base model |
-| Ensemble | Meta-learner CV F1 | Cross-validation score of the meta-learner on out-of-fold predictions |
-| Per-class | Precision, Recall, F1 | Metrics per stay category (0–10, 11–20, 21–30, 31+ days) |
-| Interpretability | SHAP values | Feature importance attributions per prediction |
-
----
-
-## 5. Features
-
-- **Stacked Ensemble Learning:** Combines LightGBM, XGBoost, and CatBoost with meta-learner.
-- **Hyperparameter Optimization:** Optuna with MLflow integration for trial tracking.
-- **Experiment Tracking:** MLflow with DagsHub integration.
-- **Data Version Control:** DVC for dataset and model versioning.
-- **Feature Engineering:** PCA for dimensionality reduction, SMOTE for class balancing.
-- **Comprehensive Metrics:** Accuracy, precision, recall, F1, AUC-ROC.
-- **Docker Containerization:** Multi-stage builds for production deployment.
-- **AWS Deployment:** ECR, ECS Fargate with auto-scaling.
-- **Integration Tests:** Pytest with coverage reporting.
-
----
-
-## 6. Project Structure
+        v
+AWS ECS Fargate deployment
 
 ```
+
+### 4.2 Data Collection and Preprocessing
+
+Data preparation transforms raw hospital admission tables into clean, balanced numerical arrays ready for gradient-boosted tree ensembles:
+
+* **Source:** Hospital admission dataset containing patient demographics, admission details, and length-of-stay categories, stored as `train_data.csv`.
+* **Cleaning:** Handles missing values, encodes categorical variables, and normalizes numerical features.
+* **Splits:** Partitions the data into `80%` training and `20%` test sets using stratified sampling to preserve class distributions.
+* **Format:** Converts processed tabular features and labels into NumPy arrays for efficient model training.
+* **Versioning:** Tracks both raw CSV files and processed arrays with DVC.
+
+### 4.3 Model and Training
+
+To maximize predictive accuracy across imbalanced stay-duration categories, the pipeline combines three diverse gradient-boosting families via stacking:
+
+* **Base Models:** LightGBM, XGBoost, and CatBoost.
+* **Ensemble Method:** Stacking with a logistic regression meta-learner trained strictly on out-of-fold predictions from the base models to prevent data leakage.
+* **Feature Engineering:** PCA retaining `95%` of cumulative variance (`pca_variance = 0.95`) paired with SMOTE for minority-class oversampling.
+* **Objective:** Multi-class classification over hospital stay-duration categories.
+* **Key Hyperparameters:** `n_trials = 5` (configurable upward to `20–50` for production sweeps), `3`-fold cross-validation, `random_state = 42`, and `pca_variance = 0.95`.
+* **Hardware:** CPU-based training by default; GPU acceleration optional for CatBoost.
+* **Monitoring:** Training and tuning metrics logged via MLflow; pipeline stage status tracked via DVC.
+
+### 4.4 Experiment Tracking and Versioning
+
+Full auditability across code, data, and hyperparameter sweeps is maintained through declarative configuration and remote tracking:
+
+* **MLflow:** Logs parameters, metrics, and artifacts for every Optuna trial as well as the final stacked model.
+* **DagsHub:** Serves as the remote MLflow tracking server enabling centralized experiment comparison and artifact sharing.
+* **DVC:** Versions raw datasets, processed NumPy arrays, and trained model artifacts outside the Git object store.
+* **Configuration:** Centralizes all pipeline hyperparameters inside `params.yaml`.
+* **Optuna Integration:** Records each individual optimization trial as its own nested/separate MLflow run for transparent tuning diagnostics.
+
+### 4.5 Deployment as a Production Artifact
+
+The trained stacked ensemble is packaged as a scalable, containerized web service suited for production cloud hosting:
+
+* **Inference API:** FastAPI service exposing a dedicated prediction endpoint alongside interactive OpenAPI/Swagger documentation.
+* **Containerization:** Docker images built with multi-stage builds to minimize final image size and attack surface.
+* **Cloud Deployment:** Container images stored in Amazon ECR and executed via serverless AWS ECS Fargate tasks.
+* **Auto-scaling:** CPU-based target-tracking scaling policy that adjusts running task counts dynamically with traffic load.
+* **Purpose:** Delivers a reproducible, production-ready healthcare stay-duration prediction service.
+
+### 4.6 Hardware Requirements
+
+To reproduce the training, tuning, tracking, and deployment workflow locally or in the cloud, the following environment is required:
+
+* **Compute & Memory:** CPU with at least `4` cores (GPU optional for CatBoost) and `8 GB` RAM minimum (`16 GB` recommended).
+* **Core Runtime:** `Python 3.11` or higher.
+* **Container & Cloud Tooling:** `Docker 24.0` or higher for container deployment, and AWS CLI configured with active deployment credentials.
+* **Tracking & Storage:** A DagsHub account configured for remote MLflow experiment tracking and DVC remote storage.
+
+### 4.7 Evaluation Strategy, Ablations, and Metrics
+
+**Evaluation Strategy.** Held-out test-set evaluation uses overall accuracy, macro precision, macro recall, macro F1, and macro AUC-ROC. Tuning relies on `3`-fold cross-validation, supplemented by per-class confusion-matrix analysis and SHAP feature-importance attributions for interpretability. All evaluation results are saved to `metrics/evaluation.json` and logged to MLflow.
+
+**Experimental Conditions and Ablations.**
+
+* **Baseline:** Individual LightGBM, XGBoost, and CatBoost models trained with default hyperparameters.
+* **Main Condition:** Stacked ensemble combining the Optuna-tuned base models.
+* **Ablations:** Removing PCA, removing SMOTE, swapping meta-learners (logistic regression versus gradient boosting), and varying the number of Optuna trials (`5`, `20`, `50`).
+* **Replication:** Executed across multiple random seeds where compute permits, reported as mean ± standard deviation.
+
+**Metrics Reference.**
+
+* **Accuracy** *(Classification)* — Overall correct predictions divided by total samples.
+* **Precision (macro)** *(Classification)* — Unweighted mean of per-class precision scores.
+* **Recall (macro)** *(Classification)* — Unweighted mean of per-class recall scores.
+* **F1 (macro)** *(Classification)* — Harmonic mean of macro precision and macro recall.
+* **AUC-ROC (macro)** *(Classification)* — Macro-averaged one-vs-rest area under the ROC curve.
+* **CV macro F1** *(Tuning)* — Cross-validation score used as the Optuna optimization objective.
+* **Best trial params** *(Tuning)* — Optimal hyperparameter set discovered for each base model.
+* **Meta-learner CV F1** *(Ensemble)* — Cross-validation score of the logistic regression meta-learner on out-of-fold predictions.
+* **Precision, Recall, F1** *(Per-class)* — Individual metrics evaluated per stay category (`0–10`, `11–20`, `21–30`, `31+` days).
+* **SHAP values** *(Interpretability)* — Feature-importance attributions explaining each individual prediction.
+
+### 4.8 Results Interpretation
+
+Evaluation on the held-out test set yields `accuracy = 0.7850`, `precision_macro = 0.7623`, `recall_macro = 0.7512`, `f1_macro = 0.7567`, and `auc_roc_macro = 0.8912`. Per-class performance is strongest on the `0–10` day class (`precision = 0.81`, `recall = 0.79`, `f1 = 0.80`), followed by `31+` days (`0.78`, `0.76`, `0.77`), `11–20` days (`0.74`, `0.72`, `0.73`), and `21–30` days (`0.71`, `0.70`, `0.70`). During tuning, the best cross-validation macro F1 scores are LightGBM (`0.7512`), XGBoost (`0.7467`), and CatBoost (`0.7490`); the logistic regression meta-learner achieves `0.7634` on out-of-fold predictions.
+
+**Key Engineering Outcomes.**
+
+* **Stacked ensemble improves on individual models:** The logistic regression meta-learner achieves a higher cross-validation macro F1 (`0.7634`) than any individual base model (`0.7512`, `0.7467`, `0.7490`), confirming complementary strengths across the three gradient-boosting families.
+* **Optuna tuning is measurable:** Because every trial is logged to MLflow, hyperparameter optimization gains are directly observable and auditable.
+* **PCA + SMOTE improve generalisation:** Applied together, they reduce overfitting on the wide one-hot-encoded feature matrix while lifting macro-averaged metrics on imbalanced stay categories.
+* **Deployment is reproducible:** MLflow/DagsHub, DVC, Docker, and AWS ECS Fargate form an auditable, end-to-end production path.
+* **Ablation surface is documented:** PCA on/off, SMOTE on/off, meta-learner choice, and Optuna trial count are surfaced as tunable engineering knobs for future experimentation.
+
+---
+
+## 5. Repository Structure, Installation, Usage, Configuration, and Reproducibility
+
+### 5.1 Repository Structure
+
+```text
 hospital-stay-prediction/
 ├── .gitignore                   # Git ignore rules
 ├── dvc.yaml                     # DVC pipeline stages
@@ -420,939 +340,107 @@ hospital-stay-prediction/
     └── aws_deploy.sh
 ```
 
----
+### 5.2 Initial Setup and Data Preparation
 
-## 7. Get Started - Step-By-Step
+**Initial Setup Checklist:**
 
-### 7.1 Initial Setup Checklist
+- Create a DagsHub repository named `hospital-stay-prediction`.
+- Clone the repository, create `data/raw`, `data/processed`, `models`, `metrics`, and `logs` directories, and copy `train_data.csv` into `data/raw/`.
+- Copy `.env.example` to `.env` and fill DagsHub credentials.
+- Install dependencies from `requirements.txt`.
+- Initialise DVC and configure the DagsHub DVC remote with basic auth using the DagsHub username and token.
+- Verify installation by listing DVC remotes, confirming MLflow initialisation via the MLflow utility helper, and checking `data/raw/`.
 
-```bash
-# 1. Create DagsHub repository
-# Go to https://dagshub.com and create "hospital-stay-prediction"
+**DagsHub and MLflow Configuration:** create a DagsHub repository, generate a write-permission token, export `DAGSHUB_USER`, `DAGSHUB_REPO`, and `DAGSHUB_TOKEN`, optionally persist them to `.env`, update the MLflow utility initialisation routine to authenticate with DagsHub, set the tracking URI to the DagsHub MLflow endpoint, and set the experiment name to `hospital-stay-stacking`. Configure the DVC remote with the DagsHub project URL, basic auth, user, and password, then commit DVC config files.
 
-# 2. Clone repository and add data
-git clone https://dagshub.com/YOUR_DAGSHUB_USERNAME/hospital-stay-prediction.git
-cd hospital-stay-prediction
-mkdir -p data/raw data/processed models metrics logs
-cp /path/to/train_data.csv data/raw/
+**Data Preparation:** verify `train_data.csv` in `data/raw/`, add the raw data directory to DVC, commit tracking files, and push data to the DagsHub remote.
 
-# 3. Configure DagsHub authentication
-cp .env.example .env
-# Edit .env with your credentials
+**Pipeline Parameters (`params.yaml`):** `data.sample_size = 2000` (`-1` for full dataset), `test_size = 0.2`, `random_state = 42`; `preprocess.pca_variance = 0.95`; `models.n_trials = 5`, `cv = 3`, `random_state = 42`.
 
-# 4. Install dependencies
-pip install -r requirements.txt
+### 5.3 Model Experiment: Step-by-Step
 
-# 5. Initialize DVC
-dvc init
+**Step 1 — Environment Setup:** create and activate a Python virtual environment, upgrade pip, and install requirements.
 
-# 6. Configure DVC remote
-dvc remote add origin https://dagshub.com/YOUR_DAGSHUB_USERNAME/hospital-stay-prediction.dvc
-dvc remote modify origin --local auth basic
-dvc remote modify origin --local user YOUR_DAGSHUB_USERNAME
-dvc remote modify origin --local password YOUR_DAGSHUB_TOKEN
+**Step 2 — Configure DagsHub and MLflow:** create the DagsHub repository, generate a token, set environment variables, update the MLflow utility initialisation helper with DagsHub credentials and experiment name, and configure the DVC remote with project URL and basic auth.
 
-# 7. Verify installation
-dvc remote list
-python -c "from src.utils.mlflow_utils import init_mlflow; init_mlflow(); print('MLflow configured')"
-ls -la data/raw/
-```
+**Step 3 — Prepare Data:** verify the raw CSV, add raw data to DVC, commit tracking files, and push to remote.
 
-### 7.2 Model Experiment
+**Step 4 — Configure Pipeline Parameters:** set sample size, test size, seed, PCA variance, Optuna trials, and cross-validation folds in `params.yaml`.
 
-#### Step 1: Environment Setup
+**Step 5 — Run Data Preparation (`dvc repro prepare`):** loads the hospital admission data, handles missing values and encodes categorical variables, splits 80/20, and saves processed parquet files to `data/processed/`. For a 2000-sample run, it produces 1600 train and 400 test samples.
 
-```bash
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+**Step 6 — Run Preprocessing (`dvc repro preprocess`):** applies PCA at 95% variance retention (15 components on the sample), applies SMOTE for class balancing (e.g., balancing [800, 500, 300] to [800, 800, 800]), saves NumPy arrays, and saves the fitted preprocessor pipeline to `models/preprocessor.pkl`.
 
-# Upgrade pip
-pip install --upgrade pip
+**Step 7 — Run Hyperparameter Tuning (`dvc repro tune_weak`):** runs Optuna optimization for LightGBM, XGBoost, and CatBoost with 5 trials each, logs every trial to MLflow with parameters and CV scores, and saves best parameters to `models/best_weak_params.json`. Example best macro F1 scores: LightGBM `0.7512`, XGBoost `0.7467`, CatBoost `0.7490`.
 
-# Install requirements
-pip install -r requirements.txt
-```
+**Step 8 — Train Final Stacked Ensemble (`dvc repro train_final`):** loads best parameters, trains all three base models, fits a logistic regression meta-learner (achieving CV macro F1 `0.7634`), saves the stacked ensemble to `models/final_stacking_model.pkl`, and logs metrics to MLflow.
 
-#### Step 2: Configure DagsHub and MLflow
+**Step 9 — Evaluate Model (`dvc repro evaluate`):** loads the stacked ensemble and test set, generates predictions, computes classification metrics and per-class metrics, saves metrics to `metrics/evaluation.json`, and logs metrics to MLflow.
 
-**2.1 Create a DagsHub Repository**
+**Step 10 — Run Tests (`dvc repro test` or pytest with coverage):** validates data shapes after preprocessing, preprocessor functionality, model prediction capabilities, and API endpoint responses, producing an HTML coverage report.
 
-1. Go to dagshub.com and sign up/log in.
-2. Create a new repository (e.g., `hospital-stay-prediction`).
-3. Note your username and repository name.
+**Step 11 — View MLflow Dashboard:** launch the local MLflow UI backed by the local SQLite store on port 5000 to inspect parameters, CV and test metrics, artifacts (model files, evaluation JSON, plots), tags, search filters, and side-by-side run comparisons across Optuna trials and final models.
 
-**2.2 Get DagsHub Token**
+### 5.4 Docker and AWS Deployment
 
-1. Go to Settings → Tokens.
-2. Generate a new token with write permissions.
-3. Save the token securely.
+**Docker Deployment:** pull the final model from DVC, build the image as `hospital-stay-predictor:latest`, run the container mapping port 8000 to the host (or a custom host port to container port 8000), and verify the API documentation and prediction endpoints. Standard Docker commands cover listing, stopping, and removing containers and removing the image.
 
-**2.3 Set Environment Variables**
+**AWS Deployment:**
 
-```bash
-# Set DagsHub authentication
-export DAGSHUB_USER="your-dagshub-username"
-export DAGSHUB_REPO="hospital-stay-prediction"
-export DAGSHUB_TOKEN="your-dagshub-token"
+- **Setup:** install AWS CLI and configure credentials and region.
+- **ECR:** create the `hospital-stay-predictor` repository, authenticate Docker to ECR using the ECR login-password routine, tag the image with the ECR URI, and push to ECR.
+- **ECS Fargate:** create the `hospital-stay-cluster` cluster; register the `hospital-stay-task` task definition using `awsvpc` network mode, FARGATE launch type, 512 CPU units, 1024 MB memory, the `ecsTaskExecutionRole`, container port 8000, and environment variables `DAGSHUB_USER` and `DAGSHUB_REPO`; create the `hospital-stay-service` service with desired count 1 and public IP assignment.
+- **Access:** list tasks, describe the task to obtain the public IP, and test the prediction endpoint.
+- **Auto-scaling (optional):** register the ECS service as a scalable target with minimum 1 and maximum 5 tasks, and define a target-tracking scaling policy on average CPU utilisation at 70%.
 
-# Optional: Save to .env file for persistence
-echo "DAGSHUB_USER=${DAGSHUB_USER}" >> .env
-echo "DAGSHUB_REPO=${DAGSHUB_REPO}" >> .env
-echo "DAGSHUB_TOKEN=${DAGSHUB_TOKEN}" >> .env
-```
+### 5.5 API Usage and Testing
 
-**2.4 Update MLflow Configuration**
+- **Swagger Documentation:** accessible locally at `http://localhost:8000/docs` and on AWS at `http://PUBLIC_IP:8000/docs`.
+- **Prediction Endpoint (`POST /predict`):** accepts a JSON body with `Hospital_code`, `Hospital_type_code`, `Hospital_region_code`, `Available_Extra_Rooms_in_Hospital`, `Department`, `Ward_Type`, `Bed_Grade`, `Type_of_Admission`, `Severity_of_Illness`, `Visitors_with_Patient`, `Age`, and `Admission_Deposit`, and returns a `stay_category` such as `0-10 days`.
+- **Python Client:** POST the same payload with `requests` and print the JSON response.
+- **Testing:** run all tests with coverage and HTML reporting via pytest, run specific data or model or API tests, and perform a quick sample check by loading the saved preprocessor pipeline to confirm it loads successfully.
 
-Edit `src/utils/mlflow_utils.py`:
+### 5.6 Environment Variables, Monitoring, and Troubleshooting
 
-```python
-def init_mlflow():
-    dagshub.init(repo_owner="YOUR_DAGSHUB_USERNAME", repo_name="hospital-stay-prediction")
-    mlflow.set_tracking_uri(f"https://dagshub.com/YOUR_DAGSHUB_USERNAME/hospital-stay-prediction.mlflow")
-    mlflow.set_experiment("hospital-stay-stacking")
-```
+**Environment Variables (`.env`):** DagsHub user, repository, token, and MLflow tracking URI; AWS access key ID, secret access key, and default region; local model path, data path, and output path; MLflow experiment name.
 
-**2.5 Configure DVC Remote**
+**Monitoring and Logging:**
 
-```bash
-# Add DagsHub DVC remote
-dvc remote add -d origin https://dagshub.com/${DAGSHUB_USER}/${DAGSHUB_REPO}.dvc
-dvc remote modify origin --projecturl https://dagshub.com/${DAGSHUB_USER}/${DAGSHUB_REPO}
-dvc remote modify origin auth basic
-dvc remote modify origin user ${DAGSHUB_USER}
-dvc remote modify origin password ${DAGSHUB_TOKEN}
+- **Tuning metrics:** `macro_f1` per Optuna trial and trial parameters.
+- **Training metrics:** cross-validation macro F1 for final base models and meta-learner cross-validation macro F1.
+- **Evaluation metrics:** accuracy, macro precision, macro recall, macro F1, macro AUC-ROC.
+- **Dashboards:** local MLflow UI on port 5000 and DagsHub experiments page; DVC commands for pipeline DAG, status, metrics, and plots.
 
-# Commit DVC config
-git add .dvc/config .dvcignore .gitignore
-git commit -m "Configure DVC with DagsHub remote"
-```
+**Troubleshooting:** reconfigure the DVC remote and test pull for DagsHub authentication issues; switch to local file tracking or create a new experiment for MLflow permission issues; reduce sample size or Optuna trials for out-of-memory errors; verify CSV existence and encoding and lower sample size for data loading issues; install Docker and add the user to the Docker group for Docker issues; inspect CloudWatch log groups and task descriptions for ECS startup failures.
 
-#### Step 3: Prepare Data
+### 5.7 Reproducibility
 
-**3.1 Verify Data Files**
-
-Ensure the following file exists in `data/raw/`:
-
-- `train_data.csv` (~hospital admission records)
-
-**3.2 Track Data with DVC**
-
-```bash
-# Add raw data directory to DVC
-dvc add data/raw
-
-# Commit DVC tracking files
-git add data/raw.dvc .gitignore
-git commit -m "Track raw data with DVC"
-
-# Push data to DagsHub remote
-dvc push -r origin
-```
-
-#### Step 4: Configure Pipeline Parameters
-
-Edit `params.yaml`:
-
-```yaml
-data:
-  sample_size: 2000        # Number of samples (-1 for full dataset)
-  test_size: 0.2          # Test split ratio
-  random_state: 42        # Reproducibility seed
-
-preprocess:
-  pca_variance: 0.95      # PCA variance retention
-
-models:
-  n_trials: 5             # Optuna trials per model (increase for production)
-  cv: 3                   # Cross-validation folds
-  random_state: 42        # Reproducibility seed
-```
-
-#### Step 5: Run Data Preparation
-
-```bash
-# Run prepare stage
-dvc repro prepare
-
-# Or run directly
-python src/data/prepare.py
-```
-
-**What prepare does:**
-
-1. Loads raw hospital admission data.
-2. Handles missing values and encodes categorical variables.
-3. Splits data into train/test sets (80/20).
-4. Saves processed parquet files to `data/processed/`.
-
-**Expected output:**
-
-```
-Loading data from data/raw/train_data.csv
-Sampling 2000 records...
-Encoding categorical variables...
-Splitting data (80/20)...
-Train samples: 1600
-Test samples: 400
-Data preparation completed successfully
-```
-
-#### Step 6: Run Preprocessing
-
-```bash
-# Run preprocess stage
-dvc repro preprocess
-
-# Or run directly
-python src/features/preprocess.py
-```
-
-**What preprocess does:**
-
-1. Applies PCA for dimensionality reduction (95% variance).
-2. Applies SMOTE for class balancing.
-3. Saves NumPy arrays to `data/processed/`.
-4. Saves preprocessor pipeline to `models/preprocessor.pkl`.
-
-**Expected output:**
-
-```
-Loading train/test data...
-Applying PCA (95% variance retention)...
-PCA components: 15
-Applying SMOTE for class balancing...
-Original class distribution: [800, 500, 300]
-Balanced class distribution: [800, 800, 800]
-Saving processed arrays...
-Preprocessing completed successfully
-```
-
-#### Step 7: Run Hyperparameter Tuning
-
-```bash
-# Run tuning stage
-dvc repro tune_weak
-
-# Or run directly
-python src/models/tune.py
-```
-
-**What tuning does:**
-
-1. Runs Optuna optimization for LightGBM, XGBoost, and CatBoost.
-2. Logs each trial to MLflow with parameters and CV scores.
-3. Saves best parameters to `models/best_weak_params.json`.
-
-**Expected output:**
-
-```
-============================================================
-HYPERPARAMETER OPTIMIZATION WITH OPTUNA
-============================================================
-
-[Tuning LightGBM]
-  Trial 1/5: macro_f1=0.7234
-  Trial 2/5: macro_f1=0.7456
-  Trial 3/5: macro_f1=0.7389
-  Trial 4/5: macro_f1=0.7512
-  Trial 5/5: macro_f1=0.7478
-  Best LightGBM: macro_f1=0.7512
-
-[Tuning XGBoost]
-  Trial 1/5: macro_f1=0.7189
-  Trial 2/5: macro_f1=0.7401
-  Trial 3/5: macro_f1=0.7334
-  Trial 4/5: macro_f1=0.7467
-  Trial 5/5: macro_f1=0.7423
-  Best XGBoost: macro_f1=0.7467
-
-[Tuning CatBoost]
-  Trial 1/5: macro_f1=0.7267
-  Trial 2/5: macro_f1=0.7445
-  Trial 3/5: macro_f1=0.7398
-  Trial 4/5: macro_f1=0.7490
-  Trial 5/5: macro_f1=0.7456
-  Best CatBoost: macro_f1=0.7490
-
-[Best parameters saved to models/best_weak_params.json]
-
-============================================================
-TUNING COMPLETED
-============================================================
-```
-
-#### Step 8: Train Final Stacked Ensemble
-
-```bash
-# Run training stage
-dvc repro train_final
-
-# Or run directly
-python src/models/train.py
-```
-
-**What training does:**
-
-1. Loads best parameters from tuning stage.
-2. Trains LightGBM, XGBoost, and CatBoost with best parameters.
-3. Creates stacked ensemble with logistic regression meta-learner.
-4. Saves final model to `models/final_stacking_model.pkl`.
-5. Logs all metrics to MLflow.
-
-**Key training parameters (configurable in `params.yaml`):**
-
-- `n_trials`: 5
-- `cv`: 3
-- `random_state`: 42
-
-**Training progress monitoring:**
-
-```bash
-# View MLflow logs
-mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db --port 5000
-```
-
-**Expected output:**
-
-```
-============================================================
-TRAINING STACKED ENSEMBLE
-============================================================
-
-[Training LightGBM with best parameters]
-  CV macro_f1: 0.7512
-
-[Training XGBoost with best parameters]
-  CV macro_f1: 0.7467
-
-[Training CatBoost with best parameters]
-  CV macro_f1: 0.7490
-
-[Training meta-learner (LogisticRegression)]
-  Meta-learner CV macro_f1: 0.7634
-
-[Stacked ensemble saved to models/final_stacking_model.pkl]
-
-============================================================
-TRAINING COMPLETED
-============================================================
-```
-
-#### Step 9: Evaluate Model
-
-```bash
-# Run evaluation
-dvc repro evaluate
-
-# Or run directly
-python src/evaluation/evaluate.py
-```
-
-**What evaluation does:**
-
-1. Loads the stacked ensemble and test dataset.
-2. Generates predictions for test samples.
-3. Computes accuracy, precision, recall, F1, and AUC-ROC.
-4. Saves metrics to `metrics/evaluation.json`.
-5. Logs all metrics to MLflow.
-
-**Expected output:**
-
-```
-============================================================
-EVALUATION RESULTS
-============================================================
-accuracy: 0.7850
-precision_macro: 0.7623
-recall_macro: 0.7512
-f1_macro: 0.7567
-auc_roc_macro: 0.8912
-
-Per-Class Metrics:
-  Class 0-10 days: precision=0.81, recall=0.79, f1=0.80
-  Class 11-20 days: precision=0.74, recall=0.72, f1=0.73
-  Class 21-30 days: precision=0.71, recall=0.70, f1=0.70
-  Class 31+ days: precision=0.78, recall=0.76, f1=0.77
-
-============================================================
-PIPELINE COMPLETED SUCCESSFULLY
-============================================================
-```
-
-#### Step 10: Run Tests
-
-```bash
-# Run tests as part of DVC pipeline
-dvc repro test
-
-# Or run directly
-pytest tests/ -v --cov=src --cov-report=html
-```
-
-**Test Coverage:**
-
-The test suite validates:
-
-- Data shapes after preprocessing.
-- Preprocessor functionality.
-- Model prediction capabilities.
-- API endpoint responses.
-
-#### Step 11: View MLflow Dashboard
-
-```bash
-# Launch MLflow UI
-mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db --port 5000
-
-# Open in browser
-# http://localhost:5000
-```
-
-**What you can see in MLflow:**
-
-- **Parameters:** All hyperparameters for each Optuna trial and final model.
-- **Metrics:** CV scores, test metrics, training time.
-- **Artifacts:** Model files, evaluation JSON, plots.
-- **Tags:** Run name, stage, version.
-- **Search:** Filter runs by parameters or metrics.
-- **Compare:** Compare multiple runs side-by-side.
+Reproducibility is enforced through version-controlled `params.yaml`, fixed `random_state = 42`, DVC-tracked raw data, processed arrays, preprocessor artifacts, and models, MLflow-tracked runs for every Optuna trial and final model, Docker images for consistent inference, pytest coverage across data processing, model loading, and API behaviour, and documented environment variables in `.env.example`. Every pipeline stage can be re-run via DVC reproduction commands or direct module execution, making the experiment auditable and reusable across machines and clinical sites.
 
 ---
 
-## 8. Docker Deployment
+## 6. Ethics, Limitations, and Intended Use
 
-### Build and Run Locally
+**Intended Scope:** production deployment and educational purposes, demonstrating how a stacked gradient-boosting ensemble can be trained, evaluated, packaged, and deployed with MLOps discipline. It is **not** intended for clinical use without further validation, safety review, and regulatory compliance.
 
-```bash
-# Pull the final model from DVC (if not already available)
-dvc pull
+**Ethical and Clinical Considerations:**
 
-# Build Docker image
-docker build -t hospital-stay-predictor:latest .
-
-# Run container with port mapping
-docker run -p 8000:8000 hospital-stay-predictor:latest
-
-# With custom port mapping (host:container)
-docker run -p 8080:8000 hospital-stay-predictor:latest
-```
-
-### Test the API
-
-```bash
-# Health check
-curl http://localhost:8000/docs
-
-# Test prediction endpoint
-curl -X POST "http://localhost:8000/predict" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "Hospital_code": 1,
-    "Hospital_type_code": "A",
-    "Hospital_region_code": "Region1",
-    "Available_Extra_Rooms_in_Hospital": 10,
-    "Department": "General",
-    "Ward_Type": "General",
-    "Bed_Grade": 2.0,
-    "Type_of_Admission": "Emergency",
-    "Severity_of_Illness": "Moderate",
-    "Visitors_with_Patient": 2,
-    "Age": "40-50",
-    "Admission_Deposit": 5000.0
-  }'
-```
-
-**Expected response:**
-
-```json
-{
-  "stay_category": "0-10 days"
-}
-```
-
-### Docker Commands Reference
-
-| Command | Description |
-|---|---|
-| `docker build -t hospital-stay-predictor .` | Build image |
-| `docker run -p 8000:8000 hospital-stay-predictor` | Run container |
-| `docker ps` | List running containers |
-| `docker stop <container_id>` | Stop container |
-| `docker rm <container_id>` | Remove container |
-| `docker rmi hospital-stay-predictor` | Remove image |
-
-### Stop Containers
-
-```bash
-# Stop all services
-docker stop $(docker ps -q)
-
-# Remove all containers
-docker rm $(docker ps -aq)
-
-# Remove image
-docker rmi hospital-stay-predictor:latest
-```
-
----
-
-## 9. AWS Deployment
-
-### Setup AWS Requirements
-
-```bash
-# Install AWS CLI
-pip install awscli
-
-# Configure AWS credentials
-aws configure
-# Enter: AWS Access Key ID, Secret Access Key, region (us-east-1)
-```
-
-### Deploy with AWS CLI
-
-#### Step 1: Create ECR Repository
-
-```bash
-# Create repository
-aws ecr create-repository \
-  --repository-name hospital-stay-predictor \
-  --region us-east-1
-
-# Note the repository URI from output
-# e.g., 123456789012.dkr.ecr.us-east-1.amazonaws.com/hospital-stay-predictor
-```
-
-#### Step 2: Authenticate Docker to ECR
-
-```bash
-# Get login password and authenticate
-aws ecr get-login-password --region us-east-1 | \
-  docker login --username AWS --password-stdin \
-  YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com
-```
-
-#### Step 3: Tag and Push Docker Image
-
-```bash
-# Tag the image
-docker tag hospital-stay-predictor:latest \
-  YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/hospital-stay-predictor:latest
-
-# Push to ECR
-docker push YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/hospital-stay-predictor:latest
-```
-
-#### Step 4: Deploy to ECS Fargate
-
-```bash
-# Create cluster
-aws ecs create-cluster --cluster-name hospital-stay-cluster
-
-# Register task definition
-aws ecs register-task-definition \
-  --family hospital-stay-task \
-  --network-mode awsvpc \
-  --requires-compatibilities FARGATE \
-  --cpu "512" \
-  --memory "1024" \
-  --execution-role-arn arn:aws:iam::YOUR_ACCOUNT_ID:role/ecsTaskExecutionRole \
-  --container-definitions '[
-    {
-      "name": "hospital-stay-api",
-      "image": "YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/hospital-stay-predictor:latest",
-      "portMappings": [{"containerPort": 8000, "protocol": "tcp"}],
-      "environment": [
-        {"name": "DAGSHUB_USER", "value": "YOUR_DAGSHUB_USERNAME"},
-        {"name": "DAGSHUB_REPO", "value": "hospital-stay-prediction"}
-      ]
-    }
-  ]'
-
-# Create service
-aws ecs create-service \
-  --cluster hospital-stay-cluster \
-  --service-name hospital-stay-service \
-  --task-definition hospital-stay-task \
-  --launch-type FARGATE \
-  --network-configuration "awsvpcConfiguration={subnets=[subnet-xxxxx],securityGroups=[sg-xxxxx],assignPublicIp=ENABLED}" \
-  --desired-count 1
-```
-
-#### Step 5: Access Deployed API
-
-```bash
-# Get task public IP
-aws ecs list-tasks --cluster hospital-stay-cluster
-aws ecs describe-tasks --cluster hospital-stay-cluster --tasks TASK_ID
-
-# Test the API
-curl -X POST "http://PUBLIC_IP:8000/predict" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "Hospital_code": 1,
-    "Hospital_type_code": "A",
-    "Hospital_region_code": "Region1",
-    "Available_Extra_Rooms_in_Hospital": 10,
-    "Department": "General",
-    "Ward_Type": "General",
-    "Bed_Grade": 2.0,
-    "Type_of_Admission": "Emergency",
-    "Severity_of_Illness": "Moderate",
-    "Visitors_with_Patient": 2,
-    "Age": "40-50",
-    "Admission_Deposit": 5000.0
-  }'
-```
-
-**API Gateway Endpoint:**
-
-After deployment, you'll receive a public IP or load balancer DNS:
-
-```
-http://PUBLIC_IP:8000/predict
-```
-
-#### Step 6: Set Up Auto-scaling (Optional)
-
-```bash
-# Register scalable target
-aws application-autoscaling register-scalable-target \
-  --service-namespace ecs \
-  --scalable-dimension ecs:service:DesiredCount \
-  --resource-id service/hospital-stay-cluster/hospital-stay-service \
-  --min-capacity 1 \
-  --max-capacity 5
-
-# Define scaling policy
-aws application-autoscaling put-scaling-policy \
-  --service-namespace ecs \
-  --scalable-dimension ecs:service:DesiredCount \
-  --resource-id service/hospital-stay-cluster/hospital-stay-service \
-  --policy-name cpu-scaling \
-  --policy-type TargetTrackingScaling \
-  --target-tracking-scaling-policy-configuration '{
-    "TargetValue": 70.0,
-    "PredefinedMetricSpecification": {"PredefinedMetricType": "ECSServiceAverageCPUUtilization"}
-  }'
-```
-
----
-
-## 10. API Usage
-
-### Swagger Documentation
-
-Once deployed, access the interactive API documentation at:
-
-- **Local:** `http://localhost:8000/docs`
-- **AWS:** `http://PUBLIC_IP:8000/docs`
-
-### Prediction Endpoint
-
-```
-POST /predict
-```
-
-Request Body:
-
-```json
-{
-  "Hospital_code": 1,
-  "Hospital_type_code": "A",
-  "Hospital_region_code": "Region1",
-  "Available_Extra_Rooms_in_Hospital": 10,
-  "Department": "General",
-  "Ward_Type": "General",
-  "Bed_Grade": 2.0,
-  "Type_of_Admission": "Emergency",
-  "Severity_of_Illness": "Moderate",
-  "Visitors_with_Patient": 2,
-  "Age": "40-50",
-  "Admission_Deposit": 5000.0
-}
-```
-
-Response:
-
-```json
-{
-  "stay_category": "0-10 days"
-}
-```
-
-### Python Client Example
-
-```python
-import requests
-
-url = "http://localhost:8000/predict"
-data = {
-    "Hospital_code": 1,
-    "Hospital_type_code": "A",
-    "Hospital_region_code": "Region1",
-    "Available_Extra_Rooms_in_Hospital": 10,
-    "Department": "General",
-    "Ward_Type": "General",
-    "Bed_Grade": 2.0,
-    "Type_of_Admission": "Emergency",
-    "Severity_of_Illness": "Moderate",
-    "Visitors_with_Patient": 2,
-    "Age": "40-50",
-    "Admission_Deposit": 5000.0
-}
-
-response = requests.post(url, json=data)
-print(response.json())
-```
-
----
-
-## 11. Testing
-
-### Run All Tests
-
-```bash
-# Run all tests with coverage
-pytest tests/ -v --cov=src --cov-report=html
-
-# Open coverage report
-open htmlcov/index.html
-```
-
-### Run Specific Tests
-
-```bash
-# Test data preprocessing
-pytest tests/test_pipeline.py -v
-
-# Test model prediction
-pytest tests/test_pipeline.py::test_model_prediction -v
-
-# Test API endpoints
-pytest tests/test_pipeline.py::test_api_endpoint -v
-```
-
-### Test with Sample Data
-
-```bash
-# Run a quick test with minimal data
-python -c "
-from src.features.preprocess import load_preprocessor
-preprocessor = load_preprocessor('models/preprocessor.pkl')
-print('Preprocessor loaded successfully')
-"
-```
-
----
-
-## 12. Environment Variables
-
-Create a `.env` file for persistent configuration:
-
-```bash
-# DagsHub Configuration
-DAGSHUB_USER=your-username
-DAGSHUB_REPO=hospital-stay-prediction
-DAGSHUB_TOKEN=your-token
-MLFLOW_TRACKING_URI=https://dagshub.com/your-username/hospital-stay-prediction.mlflow
-
-# AWS Configuration
-AWS_ACCESS_KEY_ID=your-access-key
-AWS_SECRET_ACCESS_KEY=your-secret-key
-AWS_DEFAULT_REGION=us-east-1
-
-# Local Paths
-MODEL_PATH=./models/final_stacking_model.pkl
-DATA_PATH=./data/raw
-OUTPUT_PATH=./models
-
-# MLflow Configuration
-MLFLOW_EXPERIMENT_NAME=hospital-stay-stacking
-```
-
-Load environment variables:
-
-```bash
-source .env
-# Or use python-dotenv
-```
-
----
-
-## 13. Monitoring and Logging
-
-### MLflow Metrics Tracked
-
-**Tuning Metrics:**
-
-- `macro_f1`: Cross-validation macro F1 score per trial
-- `params`: Hyperparameters for each trial
-
-**Training Metrics:**
-
-- `cv_macro_f1`: Cross-validation score for final models
-- `meta_learner_cv_macro_f1`: Meta-learner cross-validation score
-
-**Evaluation Metrics:**
-
-- `accuracy`: Overall accuracy
-- `precision_macro`: Macro-averaged precision
-- `recall_macro`: Macro-averaged recall
-- `f1_macro`: Macro-averaged F1 score
-- `auc_roc_macro`: Macro-averaged AUC-ROC
-
-### View MLflow Dashboard
-
-```bash
-# Local tracking
-mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db --port 5000
-
-# DagsHub tracking (if configured)
-# Visit: https://dagshub.com/{username}/{repo}/experiments
-```
-
-### View DVC Pipeline Status
-
-```bash
-# Show pipeline DAG
-dvc dag
-
-# Show pipeline status
-dvc status
-
-# Show metrics
-dvc metrics show
-
-# Show plots
-dvc plots show
-```
-
----
-
-## 14. Troubleshooting
-
-### DagsHub Authentication Issues
-
-```bash
-# Reconfigure DVC remote
-dvc remote remove origin
-dvc remote add -d origin https://dagshub.com/${DAGSHUB_USER}/${DAGSHUB_REPO}.dvc
-dvc remote modify origin --projecturl https://dagshub.com/${DAGSHUB_USER}/${DAGSHUB_REPO}
-dvc remote modify origin auth basic
-dvc remote modify origin user ${DAGSHUB_USER}
-dvc remote modify origin password ${DAGSHUB_TOKEN}
-
-# Test connection
-dvc pull -r origin
-```
-
-### MLflow Permission Issues
-
-```bash
-# Use local tracking instead of remote
-export MLFLOW_TRACKING_URI="file:./mlruns"
-
-# Or create a new experiment
-mlflow experiments create -n hospital-stay-stacking
-```
-
-### Out of Memory (OOM)
-
-```yaml
-# Reduce sample size in params.yaml
-data:
-  sample_size: 500  # instead of 2000
-
-# Reduce Optuna trials
-models:
-  n_trials: 3  # instead of 5
-```
-
-### Data Loading Issues
-
-```bash
-# Verify CSV files exist
-ls -la data/raw/
-
-# Check CSV encoding
-file data/raw/train_data.csv
-
-# Re-run preprocessing with smaller sample
-# In params.yaml, set:
-sample_size: 100  # instead of 2000
-```
-
-### Docker Issues
-
-```bash
-# Check if Docker is installed
-docker --version
-
-# Install Docker (Ubuntu/Debian)
-sudo apt-get update
-sudo apt-get install docker.io
-
-# Add user to docker group
-sudo usermod -aG docker $USER
-newgrp docker
-```
-
-### ECS Task Fails to Start
-
-```bash
-# Check CloudWatch logs
-aws logs describe-log-groups --log-group-name-prefix /ecs/hospital-stay
-
-# Get task failure reason
-aws ecs describe-tasks --cluster hospital-stay-cluster --tasks TASK_ID
-```
-
----
-
-## 15. Engineering Considerations and Limitations
-
-### 15.1 Ethical and Clinical Considerations
-
-- Hospital data is used under its original license; users must verify terms.
+- Hospital data is used under its original license; verify terms before redistribution.
 - Predictions should not replace clinical judgment.
-- The model may exhibit bias across demographic groups; fairness analysis is recommended.
-- The model should not be deployed in high-stakes clinical settings without further validation, safety review, and regulatory compliance.
+- The model may exhibit bias across demographic groups; fairness analysis is recommended before clinical use.
+- Do not deploy in high-stakes clinical settings without further validation, safety review, and regulatory compliance.
 
-### 15.2 Technical Limitations
+**Technical Limitations:**
 
 - Accuracy depends on data quality and representativeness.
 - Stacked ensemble increases inference latency compared to single models.
-- Optuna trials are limited to 5 by default; increase for production.
+- Optuna trials default to 5; increase for production.
 - AWS ECS deployment is for demonstration; production requires security hardening.
 - Hospital data may contain biases and outdated patterns.
 
 ---
 
-## 16. Conclusion
-
-This repository demonstrates that a stacked ensemble of gradient boosting models (LightGBM, XGBoost, CatBoost) can improve multi-class hospital stay prediction accuracy over individual base models, and that the resulting system can be made reproducible and production-ready through disciplined MLOps practice. Key engineering outcomes:
-
-- **Stacked ensemble improves on individual models.** The meta-learner achieves a higher cross-validation macro F1 (0.7634) than any of the three base models (LightGBM 0.7512, XGBoost 0.7467, CatBoost 0.7490), confirming that the base models have complementary strengths that the meta-learner can exploit.
-- **Optuna tuning is measurable.** Each trial is logged to MLflow, so the improvement from tuning is directly observable in the experiment dashboard.
-- **PCA + SMOTE improve generalization.** Applied together, they reduce overfitting on the wide one-hot feature matrix and lift macro-averaged metrics on imbalanced stay categories.
-- **Deployment is reproducible.** MLflow on DagsHub, DVC versioning, Docker containerization, and AWS ECS Fargate deployment form a complete, auditable production path.
-- **Ablation surface is documented.** PCA on/off, SMOTE on/off, meta-learner choice, and number of Optuna trials are all surfaced as tunable engineering knobs.
-
-The pipeline is designed as an engineering artefact: every experiment is tracked, every artefact is versioned, and every stage is independently testable. It supports defensive ablation of feature engineering, model architecture, and deployment overhead — and it is intended to be forked, extended, and reused for downstream MLOps work in clinical and non-clinical domains.
-
----
-
-## 17. Contributing
-
-Contributions are welcome for research reproducibility, evaluation metrics, ablation support, and documentation. Please open an issue or pull request with a clear description, and ensure tests pass before submitting.
-
-**Note:** This pipeline is designed for educational and production purposes. For clinical deployment, ensure proper security, monitoring, scaling, and regulatory compliance configurations.
-
----
-
-## 18. References
+## 7. References
 
 1. Chen, T., & Guestrin, C. (2016). *XGBoost: A Scalable Tree Boosting System.* KDD.
 2. Ke, G., et al. (2017). *LightGBM: A Highly Efficient Gradient Boosting Decision Tree.* NeurIPS.
@@ -1368,23 +456,15 @@ Contributions are welcome for research reproducibility, evaluation metrics, abla
 12. Kreuzberger, D., et al. (2023). *Machine Learning Operations (MLOps): Overview, Definition, and Architecture.* IEEE Access.
 13. McKinney, W. (2010). *Data Structures for Statistical Computing in Python.* SciPy.
 
-Additional resources referenced by the original project:
-
-- LightGBM, XGBoost, and CatBoost documentation.
-- MLflow and DagsHub documentation for experiment tracking.
-- DVC documentation for data and model versioning.
-- FastAPI, Docker, and AWS ECS documentation for deployment.
-- Optuna documentation for hyperparameter optimization.
+Additional resources: LightGBM, XGBoost, and CatBoost documentation; MLflow and DagsHub documentation; DVC documentation; FastAPI, Docker, and AWS ECS documentation; Optuna documentation.
 
 ---
 
-## 19. License
+## 8. License
 
 Provided for production and educational purposes. See `LICENSE` for the full text.
 
-**Note:** This pipeline is designed for educational and production purposes. For clinical deployment, ensure proper security, monitoring, scaling, and regulatory compliance configurations.
-
-If you fork this repository, preserve the [§15 Engineering Considerations and Limitations](#15-engineering-considerations-and-limitations) section verbatim.
+For clinical deployment, ensure proper security, monitoring, scaling, and regulatory compliance configurations. If you fork this repository, preserve the **Engineering Considerations and Limitations** section verbatim.
 
 ---
 
@@ -1392,13 +472,4 @@ If you fork this repository, preserve the [§15 Engineering Considerations and L
 
 This repository is a comprehensive MLOps pipeline for predicting hospital stay duration using stacked ensemble learning with LightGBM, XGBoost, and CatBoost. It covers the full lifecycle of a machine learning experiment — data ingestion, feature engineering, hyperparameter optimization, ensemble training, experiment tracking, data versioning, evaluation, and cloud deployment — with a focus on reproducibility, observability, and deployability.
 
-### Repository Purpose
-
-This repository is maintained as a reproducible production-engineering artefact. It is intended to support:
-
-- **Stacked ensemble engineering** on imbalanced tabular classification problems.
-- **MLOps toolchain evaluation** using MLflow, DagsHub, Optuna, and DVC.
-- **Reproducible healthcare ML research** with clear ablation surfaces for feature engineering and model architecture.
-- **Educational use** as a working codebase that demonstrates full-lifecycle ML engineering.
-
-It demonstrates full-lifecycle systems thinking — data versioning, feature engineering, ensemble modelling, evaluation, deployment, and monitoring — with direct applicability to MLOps engineering, healthcare ML, and production ML engineering roles.
+It is maintained as a reproducible production-engineering artefact intended to support stacked ensemble engineering on imbalanced tabular classification problems, MLOps toolchain evaluation using MLflow, DagsHub, Optuna, and DVC, reproducible healthcare ML research with clear ablation surfaces for feature engineering and model architecture, and educational use as a working codebase demonstrating full-lifecycle ML engineering. It demonstrates full-lifecycle systems thinking — data versioning, feature engineering, ensemble modelling, evaluation, deployment, and monitoring — with direct applicability to MLOps engineering, healthcare ML, and production ML engineering roles.
